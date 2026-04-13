@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Our Goals</title>
+
+    <!-- PWA Meta Tags -->
+    <meta name="application-name" content="Our Goals" />
+    <meta name="description" content="A shared daily goals tracker for you and your partner" />
+    <meta name="theme-color" content="#1a1a1a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Our Goals" />
+    <meta name="msapplication-TileColor" content="#1a1a1a" />
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/icons/icon-512.png" />
+
+    <!-- Supabase (loaded after config is fetched) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      :root {
+        --mine: #4f46e5;
+        --theirs: #d97706;
+        --bg: #f9f9f7;
+        --surface: #ffffff;
+        --text: #1a1a1a;
+        --muted: #888;
+        --border: #e8e8e4;
+        --radius: 14px;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100dvh;
+      }
+
+      /* Loading splash */
+      #loading-splash {
+        position: fixed;
+        inset: 0;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        z-index: 100;
+        transition: opacity 0.3s ease;
+      }
+      #loading-splash.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-logo {
+        width: 64px;
+        height: 64px;
+        background: var(--text);
+        border-radius: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 30px;
+      }
+      .splash-title {
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .spinner {
+        width: 24px;
+        height: 24px;
+        border: 2px solid var(--border);
+        border-top-color: var(--text);
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* --- Screens --- */
+      .screen {
+        display: none;
+        min-height: 100dvh;
+        flex-direction: column;
+      }
+      .screen.active {
+        display: flex;
+      }
+
+      /* --- Setup screen --- */
+      #setup {
+        align-items: center;
+        justify-content: center;
+        padding: 32px 24px;
+        gap: 16px;
+      }
+      #setup h1 {
+        font-size: 26px;
+        font-weight: 600;
+      }
+      #setup p {
+        color: var(--muted);
+        font-size: 14px;
+        text-align: center;
+      }
+      .input-group {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .input-group label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      input[type="text"] {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1.5px solid var(--border);
+        border-radius: 10px;
+        font-size: 16px;
+        background: var(--surface);
+        color: var(--text);
+        outline: none;
+      }
+      input[type="text"]:focus {
+        border-color: var(--mine);
+      }
+      .color-row {
+        display: flex;
+        gap: 10px;
+      }
+      .color-swatch {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        cursor: pointer;
+        border: 3px solid transparent;
+        transition: border-color 0.15s;
+      }
+      .color-swatch.selected {
+        border-color: var(--text);
+      }
+      .btn {
+        width: 100%;
+        padding: 14px;
+        border-radius: 10px;
+        border: none;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      .btn:active {
+        opacity: 0.7;
+      }
+      .btn-primary {
+        background: var(--text);
+        color: #fff;
+      }
+      .btn-secondary {
+        background: var(--border);
+        color: var(--text);
+      }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .divider::before,
+      .divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      /* --- Main screen --- */
+      #main {
+        background: var(--bg);
+      }
+      .topbar {
+        background: var(--surface);
+        padding: env(safe-area-inset-top, 20px) 20px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .app-title {
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .today-date {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .menu-btn {
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+      }
+
+      .tab-bar {
+        display: flex;
+        padding: 10px 16px 0;
+        gap: 8px;
+        background: var(--surface);
+      }
+      .tab {
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 500;
+        border: 1.5px solid var(--border);
+        color: var(--muted);
+        cursor: pointer;
+        background: var(--bg);
+        transition: all 0.15s;
+      }
+      .tab.active {
+        background: var(--text);
+        color: #fff;
+        border-color: var(--text);
+      }
+
+      .content {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 16px 100px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .section-card {
+        background: var(--surface);
+        border-radius: var(--radius);
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .section-header {
+        padding: 12px 16px 8px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .section-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .section-name {
+        font-size: 14px;
+        font-weight: 600;
+        flex: 1;
+      }
+      .section-count {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .prog-wrap {
+        padding: 8px 16px 4px;
+      }
+      .prog-track {
+        height: 4px;
+        background: var(--border);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .prog-fill {
+        height: 100%;
+        border-radius: 2px;
+        transition: width 0.4s ease;
+      }
+
+      .goal-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .goal-item:last-child {
+        border-bottom: none;
+      }
+      .circle-check {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--border);
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        cursor: pointer;
+      }
+      .circle-check.checked {
+        border-color: transparent;
+      }
+      .circle-check svg {
+        width: 12px;
+        height: 12px;
+        display: none;
+      }
+      .circle-check.checked svg {
+        display: block;
+      }
+      .goal-text-wrap {
+        flex: 1;
+      }
+      .goal-label {
+        font-size: 15px;
+      }
+      .goal-label.done {
+        color: var(--muted);
+        text-decoration: line-through;
+      }
+      .delete-btn {
+        background: none;
+        border: none;
+        color: var(--muted);
+        font-size: 18px;
+        cursor: pointer;
+        padding: 2px 6px;
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      .goal-item:hover .delete-btn {
+        opacity: 1;
+      }
+
+      .fab {
+        position: fixed;
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        right: 24px;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--text);
+        color: #fff;
+        font-size: 26px;
+        border: none;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        transition: transform 0.15s;
+      }
+      .fab:active {
+        transform: scale(0.93);
+      }
+
+      /* --- Add goal sheet --- */
+      .sheet-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.3);
+        display: none;
+        z-index: 10;
+      }
+      .sheet-overlay.open {
+        display: flex;
+        align-items: flex-end;
+      }
+      .sheet {
+        background: var(--surface);
+        border-radius: 20px 20px 0 0;
+        padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+        width: 100%;
+        animation: slideUp 0.25s ease;
+      }
+      @keyframes slideUp {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+      }
+      .sheet h3 {
+        font-size: 17px;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+      .sheet-input {
+        width: 100%;
+        padding: 13px 14px;
+        border: 1.5px solid var(--border);
+        border-radius: 10px;
+        font-size: 16px;
+        background: var(--bg);
+        color: var(--text);
+        outline: none;
+        margin-bottom: 12px;
+      }
+      .sheet-input:focus {
+        border-color: var(--mine);
+      }
+      .sheet-actions {
+        display: flex;
+        gap: 10px;
+      }
+      .sheet-actions .btn {
+        flex: 1;
+        padding: 12px;
+        font-size: 15px;
+      }
+
+      /* --- Install banner --- */
+      #install-banner {
+        display: none;
+        position: fixed;
+        bottom: calc(90px + env(safe-area-inset-bottom));
+        left: 16px;
+        right: 16px;
+        background: var(--text);
+        color: #fff;
+        border-radius: 12px;
+        padding: 12px 16px;
+        display: none;
+        align-items: center;
+        gap: 10px;
+        z-index: 20;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        font-size: 14px;
+      }
+      #install-banner.show {
+        display: flex;
+      }
+      #install-banner span {
+        flex: 1;
+      }
+      #install-banner button {
+        background: #fff;
+        color: var(--text);
+        border: none;
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      #install-banner .close-banner {
+        background: none;
+        color: rgba(255,255,255,0.6);
+        padding: 0 4px;
+        font-size: 18px;
+      }
+
+      .empty-state {
+        text-align: center;
+        padding: 32px 16px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      /* Offline indicator */
+      #offline-bar {
+        display: none;
+        background: #d97706;
+        color: #fff;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 6px;
+      }
+      body.offline #offline-bar {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+
+    <!-- Loading splash -->
+    <div id="loading-splash">
+      <div class="splash-logo">🎯</div>
+      <div class="splash-title">Our Goals</div>
+      <div class="spinner"></div>
+    </div>
+
+    <!-- Offline bar -->
+    <div id="offline-bar">You're offline — changes will sync when reconnected</div>
+
+    <!-- SETUP SCREEN -->
+    <div id="setup" class="screen">
+      <h1>Our Goals</h1>
+      <p>A shared daily goals tracker for you and your partner</p>
+
+      <div class="input-group">
+        <label>Your name</label>
+        <input type="text" id="setup-name" placeholder="e.g. Arjun" />
+      </div>
+
+      <div class="input-group">
+        <label>Your color</label>
+        <div class="color-row" id="color-row"></div>
+      </div>
+
+      <button class="btn btn-primary" onclick="createAccount()">Get started</button>
+
+      <div class="divider">or</div>
+
+      <div class="input-group">
+        <label>Already have an account? Enter your ID</label>
+        <input type="text" id="restore-id" placeholder="Paste your user ID" />
+      </div>
+      <button class="btn btn-secondary" onclick="restoreAccount()">Restore account</button>
+    </div>
+
+    <!-- MAIN SCREEN -->
+    <div id="main" class="screen">
+      <div class="topbar">
+        <div class="topbar-row">
+          <span class="app-title">Our Goals</span>
+          <button class="menu-btn" onclick="openMenu()">⋯</button>
+        </div>
+        <div class="today-date" id="today-label"></div>
+      </div>
+
+      <div class="tab-bar">
+        <div class="tab active" onclick="setTab('both', this)">Both</div>
+        <div class="tab" onclick="setTab('mine', this)" id="mine-tab">Mine</div>
+        <div class="tab" onclick="setTab('theirs', this)" id="theirs-tab">Theirs</div>
+      </div>
+
+      <div class="content" id="content"></div>
+      <button class="fab" onclick="openSheet()">+</button>
+    </div>
+
+    <!-- Add goal sheet -->
+    <div class="sheet-overlay" id="sheet" onclick="closeSheetOutside(event)">
+      <div class="sheet">
+        <h3>Add a goal for today</h3>
+        <input
+          class="sheet-input"
+          id="goal-input"
+          type="text"
+          placeholder="e.g. No sugar today"
+          maxlength="80"
+        />
+        <div class="sheet-actions">
+          <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+          <button class="btn btn-primary" onclick="addGoal()">Add goal</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PWA Install banner -->
+    <div id="install-banner">
+      <span>Add to Home Screen for the best experience</span>
+      <button onclick="installPWA()">Install</button>
+      <button class="close-banner" onclick="dismissInstall()">×</button>
+    </div>
+
+    <script>
+      // ─── ENV / CONFIG ──────────────────────────────────────────────
+      // Credentials are loaded from a Netlify serverless function
+      // so they are never hardcoded in client-side source.
+      // Set SUPABASE_URL and SUPABASE_ANON_KEY in Netlify → Site Settings → Environment Variables.
+
+      let sb = null;
+
+      async function initSupabase() {
+        // In local dev without a Netlify function, fall back to a
+        // window.__ENV__ object you can set in a local dev server / proxy.
+        let config = window.__ENV__ || null;
+
+        if (!config) {
+          try {
+            const res = await fetch("/.netlify/functions/config");
+            if (!res.ok) throw new Error("Config fetch failed");
+            config = await res.json();
+          } catch (e) {
+            console.error("Could not load config:", e);
+            document.getElementById("loading-splash").innerHTML =
+              `<div style="text-align:center;padding:32px;color:#888">
+                <p style="font-size:18px;margin-bottom:8px">⚠️ Configuration error</p>
+                <p style="font-size:13px">Could not connect to the server.<br>Please try again later.</p>
+              </div>`;
+            return false;
+          }
+        }
+
+        const { createClient } = supabase;
+        sb = createClient(config.supabaseUrl, config.supabaseAnonKey);
+        return true;
+      }
+
+      // ─── PWA ───────────────────────────────────────────────────────
+      let deferredInstallPrompt = null;
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (!localStorage.getItem("pwa_dismissed")) {
+          document.getElementById("install-banner").classList.add("show");
+        }
+      });
+
+      window.addEventListener("appinstalled", () => {
+        document.getElementById("install-banner").classList.remove("show");
+        deferredInstallPrompt = null;
+      });
+
+      function installPWA() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then(() => {
+          deferredInstallPrompt = null;
+          document.getElementById("install-banner").classList.remove("show");
+        });
+      }
+
+      function dismissInstall() {
+        document.getElementById("install-banner").classList.remove("show");
+        localStorage.setItem("pwa_dismissed", "1");
+      }
+
+      // Register service worker
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(console.error);
+      }
+
+      // Offline detection
+      function updateOnlineStatus() {
+        document.body.classList.toggle("offline", !navigator.onLine);
+      }
+      window.addEventListener("online", updateOnlineStatus);
+      window.addEventListener("offline", updateOnlineStatus);
+      updateOnlineStatus();
+
+      // ─── APP STATE ─────────────────────────────────────────────────
+      const COLORS = ["#4f46e5","#d97706","#16a34a","#e11d48","#0284c7","#7c3aed"];
+      let selectedColor = COLORS[0];
+      let me = null;
+      let partner = null;
+      let goals = [];
+      let currentTab = "both";
+      let realtimeSub = null;
+
+      // ─── COLOR SWATCHES ────────────────────────────────────────────
+      const colorRow = document.getElementById("color-row");
+      COLORS.forEach((c) => {
+        const s = document.createElement("div");
+        s.className = "color-swatch" + (c === selectedColor ? " selected" : "");
+        s.style.background = c;
+        s.onclick = () => {
+          selectedColor = c;
+          document.querySelectorAll(".color-swatch").forEach((x) => x.classList.remove("selected"));
+          s.classList.add("selected");
+        };
+        colorRow.appendChild(s);
+      });
+
+      // ─── SETUP ─────────────────────────────────────────────────────
+      async function createAccount() {
+        const name = document.getElementById("setup-name").value.trim();
+        if (!name) return alert("Enter your name");
+        const { data, error } = await sb
+          .from("users")
+          .insert({ name, color: selectedColor })
+          .select()
+          .single();
+        if (error) return alert("Error: " + error.message);
+        localStorage.setItem("my_id", data.id);
+        await load(data.id);
+      }
+
+      async function restoreAccount() {
+        const id = document.getElementById("restore-id").value.trim();
+        if (!id) return alert("Paste your user ID");
+        await load(id);
+      }
+
+      async function load(id) {
+        const { data, error } = await sb
+          .from("users")
+          .select("*")
+          .eq("id", id)
+          .single();
+        if (error || !data) return alert("User not found");
+        me = data;
+        document.getElementById("setup").classList.remove("active");
+        document.getElementById("main").classList.add("active");
+        document.getElementById("today-label").textContent =
+          new Date().toLocaleDateString("en-IN", {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+          });
+        document.getElementById("mine-tab").textContent = "Mine";
+        if (me.partner_id) await loadPartner();
+        await fetchGoals();
+        subscribeRealtime();
+      }
+
+      async function loadPartner() {
+        const { data } = await sb
+          .from("users")
+          .select("*")
+          .eq("id", me.partner_id)
+          .single();
+        if (data) {
+          partner = data;
+          document.getElementById("theirs-tab").textContent = partner.name;
+        }
+      }
+
+      // ─── GOALS ─────────────────────────────────────────────────────
+      async function fetchGoals() {
+        const today = new Date().toISOString().split("T")[0];
+        const ids = [me.id, me.partner_id].filter(Boolean);
+        const { data } = await sb
+          .from("goals")
+          .select("*")
+          .in("user_id", ids)
+          .eq("date", today);
+        goals = data || [];
+        render();
+      }
+
+      async function addGoal() {
+        const text = document.getElementById("goal-input").value.trim();
+        if (!text) return;
+        closeSheet();
+        document.getElementById("goal-input").value = "";
+        const today = new Date().toISOString().split("T")[0];
+        const { data } = await sb
+          .from("goals")
+          .insert({ user_id: me.id, text, date: today })
+          .select()
+          .single();
+        if (data) {
+          goals.push(data);
+          render();
+        }
+      }
+
+      async function toggleGoal(id) {
+        const g = goals.find((x) => x.id === id);
+        if (!g || g.user_id !== me.id) return;
+        const newDone = !g.done;
+        g.done = newDone;
+        render();
+        await sb.from("goals").update({ done: newDone }).eq("id", id);
+      }
+
+      async function deleteGoal(id) {
+        const g = goals.find((x) => x.id === id);
+        if (!g || g.user_id !== me.id) return;
+        goals = goals.filter((x) => x.id !== id);
+        render();
+        await sb.from("goals").delete().eq("id", id);
+      }
+
+      // ─── REALTIME ──────────────────────────────────────────────────
+      function subscribeRealtime() {
+        if (realtimeSub) sb.removeChannel(realtimeSub);
+        realtimeSub = sb
+          .channel("goals-live")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "goals" },
+            (payload) => {
+              if (payload.eventType === "INSERT") {
+                const g = payload.new;
+                if (!goals.find((x) => x.id === g.id)) {
+                  goals.push(g);
+                  render();
+                }
+              } else if (payload.eventType === "UPDATE") {
+                const idx = goals.findIndex((x) => x.id === payload.new.id);
+                if (idx >= 0) {
+                  goals[idx] = payload.new;
+                  render();
+                }
+              } else if (payload.eventType === "DELETE") {
+                goals = goals.filter((x) => x.id !== payload.old.id);
+                render();
+              }
+            }
+          )
+          .subscribe();
+      }
+
+      // ─── RENDER ────────────────────────────────────────────────────
+      function setTab(tab, el) {
+        currentTab = tab;
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        el.classList.add("active");
+        render();
+      }
+
+      function render() {
+        const content = document.getElementById("content");
+        const myGoals = goals.filter((g) => g.user_id === me.id);
+        const theirGoals = partner ? goals.filter((g) => g.user_id === partner.id) : [];
+
+        const sections = [];
+        if (currentTab === "both" || currentTab === "mine") {
+          sections.push({
+            label: currentTab === "mine" ? "My goals" : "You",
+            color: me.color,
+            goals: myGoals,
+            isMe: true,
+          });
+        }
+        if ((currentTab === "both" || currentTab === "theirs") && partner) {
+          sections.push({
+            label: currentTab === "theirs" ? partner.name + "'s goals" : partner.name,
+            color: partner.color,
+            goals: theirGoals,
+            isMe: false,
+          });
+        }
+
+        if (sections.length === 0) {
+          content.innerHTML = `<div class="empty-state">Connect your partner to see their goals.<br><br><button class="btn btn-primary" style="max-width:200px;margin:0 auto;display:block" onclick="openMenu()">Connect partner</button></div>`;
+          return;
+        }
+
+        content.innerHTML = sections
+          .map((sec) => {
+            const done = sec.goals.filter((g) => g.done).length;
+            const total = sec.goals.length;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+            const goalHtml =
+              sec.goals.length === 0
+                ? `<div class="empty-state" style="padding:16px">No goals yet${sec.isMe ? " — tap + to add" : ""}</div>`
+                : sec.goals.map((g) => `
+        <div class="goal-item">
+          <div class="circle-check ${g.done ? "checked" : ""}"
+               style="${g.done ? `background:${sec.color}` : ""}"
+               onclick="${sec.isMe ? `toggleGoal('${g.id}')` : ""}">
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M2 6l3 3 5-5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="goal-text-wrap">
+            <span class="goal-label ${g.done ? "done" : ""}">${esc(g.text)}</span>
+          </div>
+          ${sec.isMe ? `<button class="delete-btn" onclick="deleteGoal('${g.id}')">×</button>` : ""}
+        </div>`).join("");
+
+            return `
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-dot" style="background:${sec.color}"></div>
+          <span class="section-name">${esc(sec.label)}</span>
+          <span class="section-count">${done}/${total} done</span>
+        </div>
+        <div class="prog-wrap">
+          <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${sec.color}"></div></div>
+        </div>
+        ${goalHtml}
+      </div>`;
+          }).join("");
+      }
+
+      function esc(s) {
+        return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      }
+
+      // ─── SHEET ─────────────────────────────────────────────────────
+      function openSheet() {
+        document.getElementById("sheet").classList.add("open");
+        document.getElementById("goal-input").focus();
+      }
+      function closeSheet() {
+        document.getElementById("sheet").classList.remove("open");
+      }
+      function closeSheetOutside(e) {
+        if (e.target === document.getElementById("sheet")) closeSheet();
+      }
+
+      // ─── MENU ──────────────────────────────────────────────────────
+      function openMenu() {
+        const myId = me.id;
+        const partnerConnected = !!me.partner_id;
+        const msg = partnerConnected
+          ? `Connected to: ${partner?.name || me.partner_id}\n\nYour ID (share with partner):\n${myId}\n\nReset partner? Type partner's ID below.`
+          : `Your ID (share this with your partner):\n${myId}\n\nEnter partner's ID to connect:`;
+
+        const pid = prompt(msg + "\n\nPartner's ID:");
+        if (pid && pid.trim() && pid.trim() !== myId) connectPartner(pid.trim());
+      }
+
+      async function connectPartner(partnerId) {
+        const { data: p } = await sb.from("users").select("*").eq("id", partnerId).single();
+        if (!p) return alert("Partner not found. Check the ID.");
+        await sb.from("users").update({ partner_id: partnerId }).eq("id", me.id);
+        await sb.from("users").update({ partner_id: me.id }).eq("id", partnerId);
+        me.partner_id = partnerId;
+        partner = p;
+        localStorage.setItem("my_id", me.id);
+        document.getElementById("theirs-tab").textContent = p.name;
+        alert(`Connected to ${p.name}!`);
+        await fetchGoals();
+      }
+
+      // ─── BOOT ──────────────────────────────────────────────────────
+      async function boot() {
+        const ok = await initSupabase();
+        if (!ok) return;
+
+        // Hide splash
+        const splash = document.getElementById("loading-splash");
+        splash.classList.add("hidden");
+        setTimeout(() => splash.remove(), 400);
+
+        const savedId = localStorage.getItem("my_id");
+        if (savedId) {
+          await load(savedId);
+        } else {
+          document.getElementById("setup").classList.add("active");
+        }
+      }
+
+      boot();
+    </script>
+  </body>
+</html>
